@@ -176,7 +176,7 @@ function limitRow(row, now, warnAt, week, dot) {
     h("div", { class: "ticks", role: "img", "aria-label": `${row.label} ${Math.round(row.pct)} percent used`,
       style: `--tick:${st.level ? BAR_COLOR[st.level] : dot}` }, ticks),
     h("div", { class: "limit-foot" },
-      h("span", { class: `tag l${st.level}`, style: st.level ? null : `--sky:${dot}` }, st.msg),
+      h("span", { class: `tag l${st.level}`, style: st.level ? null : `--tagdot:${dot}` }, st.msg),
       ownReset && h("span", {}, when)))
 }
 
@@ -233,7 +233,7 @@ function activityView(now) {
   const short = t => DAY_NAMES[new Date(t).getDay()].slice(0, 3)
 
   const top = h("div", { class: "head" },
-    h("button", { class: "back", "aria-label": "Back to usage", onclick: () => { ui.view = "main"; render() } },
+    h("button", { class: "back", title: "Back to usage", onclick: () => { ui.view = "main"; render() } },
       h("span", { class: "icon-btn" }, icon(ICON.back, 16)), "Activity"),
     h("div", { class: "seg", role: "group", "aria-label": "Period" },
       ["week", "month"].map(r => h("button", { "aria-pressed": String(ui.range === r), onclick: () => { ui.range = r; ui.day = -1; render() } },

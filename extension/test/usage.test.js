@@ -158,3 +158,35 @@ test("wave path stays inside the chart", () => {
   assert.ok(Math.min(...ys) >= 160 - 130 - 25) // smoothing may overshoot a little above the peak
   assert.ok(d.startsWith("M8.0,160.0"))
 })
+
+test("close call: projected 95-110% is flagged calmly, capped at ~100%", () => {
+  const base = { label: "Week", resetsAt: RESET, periodMs: WEEK }
+  const near = status({ ...base, pct: 40 }, WED_1030PM)
+  assert.equal(near.level, 0)
+  assert.equal(near.close, true)
+  assert.match(near.msg, /^~9\d% at reset$/)
+  assert.equal(status({ ...base, pct: 44 }, WED_1030PM).msg, "~100% at reset")
+  assert.equal(status({ ...base, pct: 31 }, WED_1030PM).close, false)
+  assert.equal(status({ ...base, pct: 93 }, WED_1030PM).close, false)
+})
+
+test("plan names: old and new tier strings", () => {
+  assert.equal(planName("default_claude_ultra_tier"), "Ultra")
+  assert.equal(planName("claude-max-5x"), "Max")
+  assert.equal(planName("default_claude_max"), "Max")
+})
+
+test("toolbar icon: state from stored usage, and drawing never throws", async () => {
+  const { iconState, drawIcon } = await import("../lib/icon.js")
+  assert.deepEqual(iconState(null, WED_1030PM).state, {})
+  assert.deepEqual(iconState({ signedOut: true, rows: [] }, WED_1030PM).state, {})
+  const { state, checked } = iconState({ rows: parseLimits(fixture) }, WED_1030PM)
+  assert.equal(state.pct, 31)
+  assert.equal(state.ringLevel, 0) // week on pace
+  assert.equal(state.dotLevel, 1) // Fable runs out before reset
+  assert.ok(checked.length >= 2)
+  const calls = []
+  const ctx = new Proxy({}, { get: (_t, k) => (typeof k === "string" && /^[a-z]/.test(k) && !["lineWidth", "lineCap", "strokeStyle", "fillStyle"].includes(k) ? (...a) => calls.push(k) : undefined), set: () => true })
+  for (const st of [{}, { pct: 0 }, { pct: 100, ringLevel: 2 }, { pct: 50, ringLevel: 9, dotLevel: 2 }]) drawIcon(ctx, 16, st)
+  assert.ok(calls.includes("arc"))
+})

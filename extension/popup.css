@@ -25,10 +25,10 @@
     color-scheme: light;
     --bg: #F5F4EE; --card: #FFFFFF; --inset: #F5F4EE; --hover: #ECEAE2; --track: #E3E0D6; --ring-track: #ECEAE2;
     --line: #EEECE5; --edge: #E3E0D6; --edge-hi: #C9C6BA;
-    --text: #141413; --on-text: #FAF9F5; --muted: #73726C; --soft: #3D3D3A; --faint: #9C9A92;
+    --text: #141413; --on-text: #FAF9F5; --muted: #686760; --soft: #3D3D3A; --faint: #8A887F;
     --clay: #D97757; --clay-hi: #B9542F; --clay-bg: #F8E4D9; --oat: #5E5A50; --wave: #D97757;
     --sky: #5B8CC0; --warn: #9A6A0F; --warn-bg: #F8EDD3; --bad: #C23A29; --bad-bg: #FBE2DD;
-    --warn-fill: #E2A93A; --bad-fill: #E35A47;
+    --warn-fill: #D29A22; --bad-fill: #E35A47;
     --heat0: #E3E0D6; --heat1: #F2C9B6; --heat2: #E8A285; --heat3: #D97757; --heat4: #B9542F;
     --hatch-ink: #E6E3D9; --bar-edge: #E3E0D6; --bar-cap: #C9C6BA; --hot-cap: rgba(255,255,255,.85);
   }
@@ -93,7 +93,7 @@ a:hover { color: var(--text); }
 .ticks i.pace { height: 18px; background: var(--text); opacity: .85; }
 .limit-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
 .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--soft); border: 1px solid var(--edge); padding: 3px 10px 3px 8px; border-radius: 999px; white-space: nowrap; }
-.tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--sky); }
+.tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--tagdot, var(--sky)); }
 .tag.l1 { color: var(--warn); } .tag.l1::before { background: var(--warn-fill); }
 .tag.l2 { color: var(--bad); } .tag.l2::before { background: var(--bad-fill); }
 
@@ -151,8 +151,11 @@ a:hover { color: var(--text); }
 .day[aria-pressed="true"] { border-color: var(--text); color: var(--text); }
 .day:disabled { cursor: default; color: var(--faint); background: var(--hatch); }
 .day i { display: block; border-radius: 50%; }
-.note { font-size: 11.5px; color: var(--faint); text-align: center; }
+.note { font-size: 11.5px; color: var(--muted); text-align: center; }
 
+@media (forced-colors: active) {
+  .switch { border: 2px solid ButtonText; } .switch:checked { background: Highlight; } .switch::after { background: ButtonText; }
+}
 @media (prefers-reduced-motion: reduce) { .icon-btn.spin svg { animation: none; } .more svg, .switch, .switch::after { transition: none; } }
 svg text { font-family: var(--sans); }
 

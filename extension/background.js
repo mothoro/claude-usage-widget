@@ -1,6 +1,6 @@
 // Checks claude.ai usage every 5 minutes with your normal signed-in Chrome session, keeps a small
 // history on this computer, and draws the toolbar icon. Nothing is sent anywhere except the request to claude.ai.
-import { drawIcon } from "./lib/icon.js"
+import { drawIcon, iconState } from "./lib/icon.js"
 import { HOUR, parseLimits, parseExtra, pickWeek, pickModels, pickSession, addSample, status } from "./lib/usage.js"
 
 const API = "https://claude.ai/api/organizations"
@@ -9,11 +9,14 @@ const POLL_MINUTES = 5
 function schedule() {
   chrome.alarms.create("poll", { periodInMinutes: POLL_MINUTES, delayInMinutes: 0.1 })
 }
-chrome.runtime.onInstalled.addListener(schedule)
-chrome.runtime.onStartup.addListener(schedule)
+// Draw the icon from stored numbers right away; Chrome does not keep a drawn icon across restarts.
+const redraw = () => updateIcon().catch(e => console.warn("icon", e))
+chrome.runtime.onInstalled.addListener(() => { schedule(); redraw() })
+chrome.runtime.onStartup.addListener(() => { schedule(); redraw() })
+redraw()
 // Also after the extension is turned off and on again, when neither event fires.
 chrome.alarms.get("poll").then(a => { if (!a) schedule() })
-chrome.alarms.onAlarm.addListener(a => { if (a.name === "poll") poll() })
+chrome.alarms.onAlarm.addListener(a => { if (a.name === "poll") poll().catch(e => console.warn("poll", e)) })
 chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   if (m && m.type === "refresh") { poll().then(reply, () => reply(null)); return true }
   if (m && m.type === "settings") { updateIcon().then(reply, () => reply(null)); return true }
@@ -80,31 +83,28 @@ async function save(update) {
 // Toolbar icon: no number. The ring shows this week's percent (yellow or red when the week needs attention);
 // a small dot appears when a model or the 5-hour session needs attention. Gray ring when signed out.
 async function setIcon(state) {
-  const imageData = {}
-  for (const size of [16, 32]) {
-    const ctx = new OffscreenCanvas(size, size).getContext("2d")
-    drawIcon(ctx, size, state)
-    imageData[size] = ctx.getImageData(0, 0, size, size)
+  try {
+    const imageData = {}
+    for (const size of [16, 32, 48]) {
+      const ctx = new OffscreenCanvas(size, size).getContext("2d")
+      drawIcon(ctx, size, state)
+      imageData[size] = ctx.getImageData(0, 0, size, size)
+    }
+    await chrome.action.setIcon({ imageData })
+    await chrome.action.setBadgeText({ text: "" }) // clears the number older versions showed
+  } catch (e) {
+    console.warn("icon", e) // a drawing problem must not stop the alerts below
   }
-  await chrome.action.setIcon({ imageData })
-  await chrome.action.setBadgeText({ text: "" }) // clears the number older versions showed
 }
 
 async function updateIcon() {
   const { latest, settings, notified } = await chrome.storage.local.get(["latest", "settings", "notified"])
   const warnAt = (settings && settings.warnAt) || 80
   const notifyOn = !settings || settings.notify !== false
-  if (!latest || latest.signedOut || !latest.rows) return setIcon({})
   const now = Date.now()
-  const week = pickWeek(latest.rows)
-  const rows = [week, ...pickModels(latest.rows), pickSession(latest.rows)].filter(Boolean)
-  const checked = rows.map(row => ({ row, st: status(row, now, warnAt) }))
-  const others = checked.filter(c => c.row !== week)
-  await setIcon({
-    pct: week ? week.pct : null,
-    ringLevel: week ? status(week, now, warnAt).level : 0,
-    dotLevel: Math.max(0, ...others.map(c => c.st.level)),
-  })
+  const { state, checked } = iconState(latest, now, warnAt)
+  await setIcon(state)
+  if (!checked.length) return
 
   // One notification per bar per reset period, when its warning first turns on.
   // seen[key] = {at: reset time, level}. Same period = a reset within an hour of the stored one, in case
