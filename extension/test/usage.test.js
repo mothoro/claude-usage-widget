@@ -38,7 +38,9 @@ test("falls back to five_hour / seven_day and survives junk", () => {
 })
 
 test("plan name from rate_limit_tier", () => {
-  assert.equal(planName("default_claude_max_20x"), "Max 20x")
+  assert.equal(planName("default_claude_max_20x"), "Ultra")
+  assert.equal(planName("default_claude_max_5x"), "Max")
+  assert.equal(planName("claude_pro"), "Pro")
   assert.equal(planName("default_claude_ultra"), "Ultra")
   assert.equal(planName("default_claude"), null)
   assert.equal(planName(null), null)
@@ -49,8 +51,8 @@ test("pace: Fable at 63% on Wednesday night runs out Friday afternoon", () => {
   const f = forecast(fable, WED_1030PM)
   assert.ok(Math.abs(f.elapsed - 0.414) < 0.01)
   assert.equal(f.beforeReset, true)
-  assert.equal(fmtWhen(f.runsOutAt, WED_1030PM), "Fri around 3 PM")
-  assert.deepEqual(status(fable, WED_1030PM).msg, "Runs out Fri around 3 PM at this pace")
+  assert.equal(fmtWhen(f.runsOutAt, WED_1030PM), "Fri ~3 PM")
+  assert.deepEqual(status(fable, WED_1030PM).msg, "Runs out Fri ~3 PM at this pace")
   assert.equal(status(fable, WED_1030PM).level, 1)
 })
 
@@ -58,15 +60,15 @@ test("pace: week at 31% is on pace", () => {
   const week = pickWeek(parseLimits(fixture))
   const st = status(week, WED_1030PM)
   assert.equal(st.level, 0)
-  assert.equal(st.msg, "On pace · about 75% by reset")
+  assert.equal(st.msg, "On pace · ~75% at reset")
 })
 
 test("warning levels", () => {
   const base = { label: "Week", pct: 85, resetsAt: RESET, periodMs: WEEK }
   const early = RESET - WEEK + 2 * HOUR // too early to forecast
-  assert.equal(status(base, early).msg, "Past your 80% warning")
+  assert.equal(status(base, early).msg, "Past 80%")
   assert.equal(status({ ...base, pct: 50 }, early, 80).msg, "On pace")
-  assert.equal(status({ ...base, pct: 93 }, early).msg, "Almost out · 7% left")
+  assert.equal(status({ ...base, pct: 93 }, early).msg, "7% left")
   assert.equal(status({ ...base, pct: 100 }, WED_1030PM).level, 2)
   assert.match(status({ ...base, pct: 100 }, WED_1030PM).msg, /^Limit reached · back /)
   assert.equal(status({ ...base, pct: 0 }, WED_1030PM).msg, "On pace")
@@ -84,8 +86,8 @@ test("no false alarm early in the week or a session", () => {
   assert.equal(status({ ...week, pct: 15 }, start + DAY).level, 0) // projects 105%
   assert.equal(status({ ...week, pct: 40 }, start + 2 * DAY).level, 1) // projects 140%
   // Past the reset with stale numbers: no warning.
-  assert.equal(status({ ...week, pct: 95 }, RESET + HOUR).msg, "Reset · getting new numbers")
-  assert.equal(status({ ...week, pct: 99.6 }, start + 2 * DAY).msg, "Almost out · under 1% left")
+  assert.equal(status({ ...week, pct: 95 }, RESET + HOUR).msg, "Reset · updating")
+  assert.equal(status({ ...week, pct: 99.6 }, start + 2 * DAY).msg, "Under 1% left")
 })
 
 test("formatting", () => {
@@ -93,9 +95,9 @@ test("formatting", () => {
   assert.equal(fmtIn(RESET, WED_1030PM), "4d 2h")
   assert.equal(fmtIn(WED_1030PM + 70 * 60e3, WED_1030PM), "1h 10m")
   assert.equal(fmtIn(WED_1030PM - 1, WED_1030PM), "now")
-  assert.equal(fmtWhen(WED_1030PM + 20 * 60e3, WED_1030PM), "today around 11 PM")
-  assert.equal(fmtWhen(WED_1030PM + 65 * 60e3, WED_1030PM), "tomorrow around 12 AM")
-  assert.equal(fmtWhen(WED_1030PM - 2 * HOUR, WED_1030PM), "today around 9 PM")
+  assert.equal(fmtWhen(WED_1030PM + 20 * 60e3, WED_1030PM), "today ~11 PM")
+  assert.equal(fmtWhen(WED_1030PM + 65 * 60e3, WED_1030PM), "tomorrow ~12 AM")
+  assert.equal(fmtWhen(WED_1030PM - 2 * HOUR, WED_1030PM), "today ~9 PM")
   assert.equal(fmtRange(14, 17), "2–5 PM")
   assert.equal(fmtRange(11, 14), "11 AM–2 PM")
   assert.equal(fmtRange(22, 25), "10 PM–1 AM")

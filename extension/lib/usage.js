@@ -69,7 +69,11 @@ export const pickSession = rows => rows.find(r => isSession(r.kind) && r.active)
 // returns null when there is nothing readable, and the popup then hides the pill.
 export function planName(tier) {
   if (!tier || typeof tier !== "string") return null
-  const words = tier.toLowerCase().split(/[_\s-]+/).filter(w => w && !["default", "claude", "tier", "plan"].includes(w))
+  const t = tier.toLowerCase()
+  // Renamed 2026-10-30: Max 20x is now Ultra, Max 5x is now Max. claude.ai may still send the old tier names.
+  if (/max[_\s-]*20x|ultra/.test(t)) return "Ultra"
+  if (/max[_\s-]*5x/.test(t)) return "Max"
+  const words = t.split(/[_\s-]+/).filter(w => w && !["default", "claude", "tier", "plan"].includes(w))
   if (!words.length) return null
   return words.map((w, i) => (i === 0 ? w[0].toUpperCase() + w.slice(1) : w)).join(" ")
 }
@@ -94,18 +98,20 @@ export function forecast(row, now) {
   return { elapsed, projectedPct, runsOutAt, beforeReset: runsOutAt < row.resetsAt && projectedPct >= RUN_OUT_MARGIN }
 }
 
-// level 0 = fine, 1 = heads up, 2 = nearly out. One short line for the popup.
+// level 0 = fine, 1 = heads up, 2 = nearly out. One short, plain line for the popup: facts, no alarm words.
+// close = projected near 100% at reset without a warning yet.
 export function status(row, now, warnAt = 80) {
   const f = forecast(row, now)
   const pct = Math.round(row.pct)
-  if (row.resetsAt && now >= row.resetsAt) return { level: 0, msg: "Reset · getting new numbers", f }
-  if (row.pct >= 100) return { level: 2, msg: row.resetsAt ? `Limit reached · back ${fmtWhen(row.resetsAt, now)}` : "Limit reached", f }
-  if (row.pct >= 90) return { level: 2, msg: row.pct > 99 ? "Almost out · under 1% left" : `Almost out · ${100 - pct}% left`, f }
-  if (f.beforeReset) return { level: 1, msg: `Runs out ${fmtWhen(f.runsOutAt, now)} at this pace`, f }
-  if (row.pct >= warnAt) return { level: 1, msg: `Past your ${warnAt}% warning`, f }
-  if (f.projectedPct != null && f.projectedPct >= 95) return { level: 0, msg: "Cutting it close · near 100% by reset", f }
-  if (f.projectedPct != null) return { level: 0, msg: `On pace · about ${Math.round(f.projectedPct)}% by reset`, f }
-  return { level: 0, msg: "On pace", f }
+  const out = (level, msg, close = false) => ({ level, msg, close, f })
+  if (row.resetsAt && now >= row.resetsAt) return out(0, "Reset · updating")
+  if (row.pct >= 100) return out(2, row.resetsAt ? `Limit reached · back ${fmtReset(row.resetsAt)}` : "Limit reached")
+  if (row.pct >= 90) return out(2, row.pct > 99 ? "Under 1% left" : `${100 - pct}% left`)
+  if (f.beforeReset) return out(1, `Runs out ${fmtWhen(f.runsOutAt, now)} at this pace`)
+  if (row.pct >= warnAt) return out(1, `Past ${warnAt}%`)
+  if (f.projectedPct != null && f.projectedPct >= 95) return out(0, `~${Math.min(100, Math.round(f.projectedPct))}% at reset`, true)
+  if (f.projectedPct != null) return out(0, `On pace · ~${Math.round(f.projectedPct)}% at reset`)
+  return out(0, "On pace")
 }
 
 // ---- formatting (local time) ----
@@ -113,14 +119,14 @@ export function status(row, now, warnAt = 80) {
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 export const hourLabel = h => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`
 
-// "Fri around 3 PM", "today around 9 PM", "tomorrow around 8 AM". Rounded to the nearest hour.
+// "Fri ~3 PM", "today ~9 PM", "tomorrow ~8 AM". Rounded to the nearest hour.
 export function fmtWhen(t, now) {
   const d = new Date(t + 30 * 60e3)
   d.setMinutes(0, 0, 0)
   const n = new Date(now)
   const dayDiff = Math.round((startOfDay(d) - startOfDay(n)) / DAY)
   const day = dayDiff === 0 ? "today" : dayDiff === 1 ? "tomorrow" : DAYS[d.getDay()]
-  return `${day} around ${hourLabel(d.getHours())}`
+  return `${day} ~${hourLabel(d.getHours())}`
 }
 
 // "Mon 1:00 AM"

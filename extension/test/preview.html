@@ -15,7 +15,7 @@ const q = new URLSearchParams(location.search)
 const now = Date.now()
 const reset = now + 4 * DAY + 2 * HOUR
 const iso = t => new Date(t).toISOString()
-const pcts = { calm: [18, 25, null], hot: [31, 63, null], limit: [82, 97, 40], worst: [82, 97, 95], out: [100, 100, null] }[q.get("scenario") || "hot"]
+const pcts = { mine: [73, 94, null], calm: [18, 25, null], hot: [31, 63, null], limit: [82, 97, 40], worst: [82, 97, 95], out: [100, 100, null] }[q.get("scenario") || "hot"]
 const limits = [
   { kind: "weekly_all", percent: pcts[0], resets_at: iso(reset) },
   { kind: "weekly_scoped", percent: pcts[1], resets_at: iso(reset), scope: { model: { display_name: "Fable" } } },
@@ -35,7 +35,7 @@ for (let t = start; t < now; t += 5 * 60e3) {
 }
 const store = {
   latest: q.get("signedout") ? { signedOut: true } : { rows: parseLimits({ limits, extra_usage: { is_enabled: false } }), extra: null, ts: now - 2 * 60e3, signedOut: false },
-  samples, settings: { warnAt: 80 }, org: { uuid: "x", tier: "default_claude_ultra" },
+  samples, settings: { warnAt: 80 }, org: { uuid: "x", tier: "default_claude_max_20x" },
 }
 globalThis.chrome = {
   storage: { local: { get: async () => store, set: async o => Object.assign(store, o) }, onChanged: { addListener() {} } },

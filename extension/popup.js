@@ -39,7 +39,6 @@ const ICON = {
   chevronDown: "m6 9 6 6 6-6",
   chevronRight: "m9 6 6 6-6 6",
   back: "m15 6-6 6 6 6",
-  warn: ["M12 3 2 21h20L12 3z", "M12 10v5", "M12 18h.01"],
 }
 const LEVEL_COLOR = ["var(--clay)", "var(--warn)", "var(--bad)"]
 const BAR_COLOR = ["var(--sky)", "var(--warn)", "var(--bad)"]
@@ -88,8 +87,8 @@ function header() {
           "stroke-dasharray": "28 44", transform: "rotate(-90 10 10)" })),
       h("span", { class: "title" }, "Claude usage"),
       plan && h("span", { class: "pill" }, plan)),
-    h("button", { class: "icon-btn" + (ui.busy ? " spin" : ""), "aria-label": "Refresh usage", title: "Refresh", onclick: refresh },
-      icon(ICON.refresh, 18)))
+    h("button", { class: "icon-btn" + (ui.busy ? " spin" : ""), "aria-label": "Refresh", title: "Refresh", onclick: refresh },
+      icon(ICON.refresh, 16)))
 }
 
 function mainView(now) {
@@ -98,8 +97,8 @@ function mainView(now) {
   if (!latest || !latest.rows) {
     if (latest && latest.signedOut) out.push(signedOutCard())
     else out.push(h("div", { class: "card empty" },
-      h("div", {}, latest && latest.error ? "Can't reach claude.ai right now." : "Checking claude.ai…"),
-      latest && latest.error && h("a", { href: "https://claude.ai/settings/usage", target: "_blank" }, "Open the usage page")))
+      h("div", {}, latest && latest.error ? "claude.ai unreachable" : "Loading…"),
+      latest && latest.error && h("a", { class: "btn", href: "https://claude.ai/settings/usage", target: "_blank" }, "Open usage page")))
     return out
   }
   if (latest.signedOut) out.push(signedOutCard())
@@ -109,7 +108,7 @@ function mainView(now) {
   const week = pickWeek(rows)
   if (week) out.push(heroCard(week, now, warnAt))
   if (now - latest.ts > 20 * 60e3 || latest.error) {
-    out.push(h("div", { class: "stale" }, `${latest.error ? "Can't reach claude.ai · " : ""}Last updated ${fmtAgo(latest.ts, now)}`))
+    out.push(h("div", { class: "stale" }, `${latest.error ? "Offline · " : ""}Updated ${fmtAgo(latest.ts, now)}`))
   }
   // The 5-hour session sits in details unless it needs attention, to keep the popup short.
   const session = pickSession(rows)
@@ -117,58 +116,65 @@ function mainView(now) {
   const others = [...pickModels(rows).map(r => limitRow(r, now, warnAt, week, "var(--sky)")),
     sessionHot && limitRow(session, now, warnAt, week, "var(--oat)")].filter(Boolean)
   if (others.length) out.push(h("section", { class: "card limits" }, others))
-  // Several bars: smaller ring and tighter rows; with a warning among them, no sparkline either. Keeps it under 600px.
+  // Several bars: smaller ring and tighter rows; with a warning among them, no hour bars either. Keeps it under 600px.
   const anyWarn = [week, ...pickModels(rows), session].some(r => r && status(r, now, warnAt).level > 0)
   app.classList.toggle("compact", others.length >= 2)
   app.classList.toggle("tight", others.length >= 2 && anyWarn)
   out.push(activityCard(week, now))
   out.push(h("button", { class: "more", "aria-expanded": String(ui.open), "aria-controls": "details",
-    onclick: () => { ui.open = !ui.open; render() } }, ui.open ? "Fewer details" : "More details", icon(ICON.chevronDown, 14)))
+    onclick: () => { ui.open = !ui.open; render() } }, ui.open ? "Hide details" : "Details", icon(ICON.chevronDown, 14)))
   if (ui.open) out.push(detailsCard(week, session, now, warnAt))
   return out
 }
 
 function signedOutCard() {
   return h("div", { class: "card empty" },
-    h("div", {}, "Sign in to claude.ai in this Chrome to see your usage."),
+    h("div", {}, "Signed out of claude.ai"),
     h("a", { class: "btn", href: "https://claude.ai/login", target: "_blank" }, "Sign in"))
 }
 
 function heroCard(week, now, warnAt) {
   const st = status(week, now, warnAt)
-  const R = 57, M = 70, C = 2 * Math.PI * R
-  const ring = s("svg", { width: 140, height: 140, viewBox: "0 0 140 140", role: "img", "aria-label": `This week ${Math.round(week.pct)} percent used` },
-    s("circle", { cx: M, cy: M, r: R, fill: "none", stroke: "#3D3D3A", "stroke-width": 12 }),
-    week.pct > 0 && s("circle", { cx: M, cy: M, r: R, fill: "none", stroke: LEVEL_COLOR[st.level], "stroke-width": 12,
-      "stroke-linecap": "round", "stroke-dasharray": `${(week.pct / 100) * C} ${C}`, transform: `rotate(-90 ${M} ${M})` }))
+  const R = 60, M = 72, C = 2 * Math.PI * R
+  const ring = s("svg", { width: 144, height: 144, viewBox: "0 0 144 144", role: "img", "aria-label": `This week ${Math.round(week.pct)} percent used` },
+    s("circle", { cx: M, cy: M, r: R, fill: "none", stroke: "#30302E", "stroke-width": 14 }),
+    week.pct > 0 && s("circle", { cx: M, cy: M, r: R, fill: "none", stroke: LEVEL_COLOR[st.level], "stroke-width": 14,
+      "stroke-linecap": "round", "stroke-dasharray": `${(Math.min(100, week.pct) / 100) * C} ${C}`, transform: `rotate(-90 ${M} ${M})` }))
   if (st.f.elapsed != null) {
     const a = st.f.elapsed * 2 * Math.PI - Math.PI / 2
     const pace = s("circle", { cx: (M + Math.cos(a) * R).toFixed(1), cy: (M + Math.sin(a) * R).toFixed(1), r: 4, fill: "#FAF9F5" })
-    pace.append(s("title", {}, "Where an even pace would be"))
+    pace.append(s("title", {}, "Even pace"))
     ring.append(pace)
   }
   return h("section", { class: "card hero" },
-    h("div", { class: "ring" }, ring,
-      h("div", { class: "ring-num" },
-        h("div", { class: "big" }, String(Math.round(week.pct)), h("small", {}, "%")),
-        h("div", { class: "cap" }, "This week"))),
-    week.resetsAt && h("div", { class: "resets" }, "Resets ", h("b", {}, fmtReset(week.resetsAt)), ` · in ${fmtIn(week.resetsAt, now)}`),
-    h("div", { class: `chip l${st.level}` }, st.msg))
+    h("div", { class: "card-top" },
+      h("span", { class: "card-title" }, "This week"),
+      week.resetsAt && h("span", { class: "card-side" }, "Resets ", h("b", {}, fmtReset(week.resetsAt)), ` · ${fmtIn(week.resetsAt, now)}`)),
+    h("div", { class: "hero-body" },
+      h("div", { class: "ring" }, ring,
+        h("div", { class: "ring-num" },
+          h("div", { class: "big num" }, String(Math.round(week.pct)), h("small", {}, "%")),
+          h("div", { class: "cap" }, "used")))),
+    h("div", { class: `insight l${st.level}` }, h("span", { class: "lamp" }), h("span", {}, st.msg)))
 }
 
+const TICKS = 40
 function limitRow(row, now, warnAt, week, dot) {
   const st = status(row, now, warnAt)
   const ownReset = row.resetsAt && (!week || Math.abs(row.resetsAt - (week.resetsAt || 0)) > 30 * 60e3)
-  const when = row.periodMs < DAY ? `resets in ${fmtIn(row.resetsAt, now)}` : `resets ${fmtReset(row.resetsAt)}`
-  const msg = st.level === 0 && ownReset ? `${st.msg} · ${when}` : st.msg
-  return h("div", { class: `limit l${st.level}${/^Cutting/.test(st.msg) ? " close" : ""}` },
+  const when = row.periodMs < DAY ? `Resets in ${fmtIn(row.resetsAt, now)}` : `Resets ${fmtReset(row.resetsAt)}`
+  const on = Math.round((Math.min(100, row.pct) / 100) * TICKS)
+  const pace = st.f.elapsed != null ? Math.min(TICKS - 1, Math.floor(st.f.elapsed * TICKS)) : -1
+  const ticks = Array.from({ length: TICKS }, (_, i) => h("i", { class: i === pace ? "pace" : i < on ? "on" : null }))
+  return h("div", { class: `limit l${st.level}${st.close ? " close" : ""}` },
     h("div", { class: "limit-top" },
       h("div", { class: "limit-name" }, h("span", { class: "dot", style: `background:${dot}` }), row.label),
-      h("div", { class: "limit-pct" }, `${Math.round(row.pct)}%`)),
-    h("div", { class: "bar", role: "img", "aria-label": `${row.label} ${Math.round(row.pct)} percent used` },
-      h("div", { class: "bar-fill", style: `width:${row.pct}%;background:${st.level ? BAR_COLOR[st.level] : dot}` }),
-      st.f.elapsed != null && h("div", { class: "bar-pace", style: `left:calc(${(st.f.elapsed * 100).toFixed(1)}% - 1px)`, title: "Where an even pace would be" })),
-    h("div", { class: `limit-msg l${st.level}` }, st.level > 0 && icon(ICON.warn, 14), msg))
+      h("div", { class: "limit-pct num" }, String(Math.round(row.pct)), h("small", {}, "%"))),
+    h("div", { class: "ticks", role: "img", "aria-label": `${row.label} ${Math.round(row.pct)} percent used`,
+      style: `--tick:${st.level ? BAR_COLOR[st.level] : dot}` }, ticks),
+    h("div", { class: "limit-foot" },
+      h("span", { class: `tag l${st.level}`, style: st.level ? null : `--sky:${dot}` }, st.msg),
+      ownReset && h("span", {}, when)))
 }
 
 function activityCard(week, now) {
@@ -178,12 +184,16 @@ function activityCard(week, now) {
   if (!(prof.total > 0)) prof = hourProfile(samples, now - 30 * DAY, now)
   const ma = mostActive(prof.values)
   const max = Math.max(...prof.values, 1e-9)
+  const inPeak = hr => ma && (((hr - ma.start + 24) % 24) < ma.end - ma.start)
   return h("button", { class: "card activity", "aria-label": "Open activity", onclick: () => { ui.view = "activity"; ui.day = -1; render() } },
-    h("div", { class: "activity-body" },
-      h("div", { class: "activity-top" }, "Activity", h("span", {}, ma ? `Most active ${ma.label}` : "Learning your rhythm")),
-      h("div", { class: "spark", "aria-hidden": "true" },
-        prof.values.map(v => h("div", { style: `height:${Math.max(3, Math.round((v / max) * 26))}px;background:${heat(v / max)}` })))),
-    icon(ICON.chevronRight, 16))
+    h("div", { class: "card-top" },
+      h("span", { class: "card-title" }, "Activity"),
+      h("span", { class: "side" },
+        ma ? h("span", { class: "tag" }, `Peak ${ma.label}`) : h("span", { class: "card-side" }, "Collecting data"),
+        h("span", { class: "go" }, icon(ICON.chevronRight, 14)))),
+    h("div", { class: "spark", "aria-hidden": "true" },
+      prof.values.map((v, hr) => h("div", { class: inPeak(hr) && v > 0 ? "hot" : null,
+        style: `height:${Math.max(15, Math.round((v / max) * 100))}%` }))))
 }
 
 function detailsCard(week, session, now, warnAt) {
@@ -191,17 +201,17 @@ function detailsCard(week, session, now, warnAt) {
   const extra = latest.extra
   const f = week ? forecast(week, now) : null
   const notify = !settings || settings.notify !== false
-  const warnInput = h("input", { type: "number", min: 50, max: 90, step: 5, value: warnAt, id: "warn-at", "aria-label": "Warning level in percent",
+  const warnInput = h("input", { type: "number", min: 50, max: 90, step: 5, value: warnAt, id: "warn-at", "aria-label": "Alert level in percent",
     onchange: e => { const v = Math.max(50, Math.min(90, Math.round(Number(e.target.value) || 80))); saveSettings({ warnAt: v }) } })
-  const notifyBox = h("input", { type: "checkbox", id: "notify", checked: notify, onchange: e => saveSettings({ notify: e.target.checked }) })
+  const notifyBox = h("input", { type: "checkbox", class: "switch", id: "notify", checked: notify, onchange: e => saveSettings({ notify: e.target.checked }) })
   return h("section", { class: "card details", id: "details" },
     h("div", { class: "row" }, h("span", {}, "Usage credits"), h("span", {}, extra ? `${Math.round(extra.pct)}% used` : "Off")),
-    h("div", { class: "row" }, h("span", {}, "5-hour limit"), h("span", {}, session ? `${Math.round(session.pct)}% · resets in ${fmtIn(session.resetsAt, now)}` : "None right now")),
-    f && f.elapsed != null && h("div", { class: "row" }, h("span", {}, "Week gone"), h("span", {}, `${Math.round(f.elapsed * 100)}%`)),
-    h("div", { class: "row" }, h("label", { for: "warn-at" }, "Warn me at"), h("label", {}, warnInput, "%")),
-    h("div", { class: "row" }, h("label", { for: "notify" }, "Desktop alerts"), notifyBox),
+    session && h("div", { class: "row" }, h("span", {}, "5-hour limit"), h("span", {}, `${Math.round(session.pct)}% · resets in ${fmtIn(session.resetsAt, now)}`)),
+    f && f.elapsed != null && h("div", { class: "row" }, h("span", {}, "Week elapsed"), h("span", {}, `${Math.round(f.elapsed * 100)}%`)),
+    h("div", { class: "row" }, h("label", { for: "warn-at" }, "Alert at"), h("label", {}, warnInput, "%")),
+    h("div", { class: "row" }, h("label", { for: "notify" }, "Notifications"), notifyBox),
     h("div", { class: "row" }, h("span", {}, "Updated"), h("span", {}, fmtAgo(latest.ts, now))),
-    h("div", { class: "row" }, h("a", { href: "https://claude.ai/settings/usage", target: "_blank" }, "Open claude.ai usage page")))
+    h("div", { class: "row" }, h("a", { href: "https://claude.ai/settings/usage", target: "_blank" }, "Open usage page ↗")))
 }
 
 // ---- activity view: the Rhythm wave ----
@@ -217,25 +227,30 @@ function activityView(now) {
   const heaviest = days.reduce((a, d, i) => (d.total > (a ? days[a.i].total : 0) ? { i } : a), null)
   const overlay = ui.day >= 0 && days[ui.day] ? hourProfile(samples, days[ui.day].date, days[ui.day].date + DAY).values : null
   const since = samples.length ? new Date(samples[0][0]) : null
+  const short = t => DAY_NAMES[new Date(t).getDay()].slice(0, 3)
 
   const top = h("div", { class: "head" },
-    h("button", { class: "back", onclick: () => { ui.view = "main"; render() } }, icon(ICON.back, 16), "Usage"),
+    h("button", { class: "back", "aria-label": "Back to usage", onclick: () => { ui.view = "main"; render() } },
+      h("span", { class: "icon-btn" }, icon(ICON.back, 16)), "Activity"),
     h("div", { class: "seg", role: "group", "aria-label": "Period" },
       ["week", "month"].map(r => h("button", { "aria-pressed": String(ui.range === r), onclick: () => { ui.range = r; ui.day = -1; render() } },
-        r === "week" ? "This week" : "30 days"))))
+        r === "week" ? "Week" : "30 days"))))
 
   const words = h("div", {},
-    h("div", { class: "headline" }, ...(ma ? ["You're most active ", h("em", {}, ma.label), "."] : ["Your rhythm shows up here soon."])),
+    h("div", { class: "headline" }, "Peak hours"),
+    h("div", { class: "headline-num num" }, ma ? ma.label : "Not enough data"),
     h("div", { class: "sub" }, ma
-      ? `About ${Math.round(ma.share * 100)}% of your usage lands in these hours. Based on ${prof.days} day${prof.days === 1 ? "" : "s"}${heaviest ? `, heaviest on ${DAY_NAMES[new Date(days[heaviest.i].date).getDay()]}` : ""}.`
-      : "It fills in after a few hours of use, while Chrome is open."))
+      ? [h("span", { class: "tag" }, `${Math.round(ma.share * 100)}% of usage`),
+        h("span", { class: "tag" }, `${prof.days} day${prof.days === 1 ? "" : "s"}`),
+        heaviest && h("span", { class: "tag" }, `Heaviest ${short(days[heaviest.i].date)}`)]
+      : h("span", { class: "card-side" }, "Fills in after a few hours of use")))
 
   const out = [top, words, h("section", { class: "card chart" }, waveChart(prof.values, overlay, ma, now))]
   if (days.length) {
     const max = Math.max(...days.map(d => d.total), 1e-9)
     out.push(h("div", {},
-      h("div", { class: "days-top" }, h("span", {}, "Tap a day to compare"),
-        h("span", {}, ui.day >= 0 ? `${DAY_NAMES[new Date(days[ui.day].date).getDay()]} vs your average` : "Showing your average day")),
+      h("div", { class: "days-top" }, h("span", {}, "Compare a day"),
+        ui.day >= 0 ? h("span", {}, h("b", {}, short(days[ui.day].date)), " vs average") : h("span", {}, "Average day")),
       h("div", { class: "days" }, days.map((d, i) => {
         const f = d.total / max, size = d.future || !d.total ? 8 : Math.round(8 + f * 14)
         return h("button", { class: "day", disabled: d.future, "aria-pressed": String(ui.day === i),
@@ -245,7 +260,7 @@ function activityView(now) {
           DAY_NAMES[new Date(d.date).getDay()][0])
       }))))
   }
-  if (since) out.push(h("div", { class: "note" }, `Tracking on this computer since ${since.toLocaleDateString(undefined, { month: "short", day: "numeric" })}.`))
+  if (since) out.push(h("div", { class: "note" }, `Tracked on this computer since ${since.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`))
   return out
 }
 

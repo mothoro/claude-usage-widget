@@ -1,10 +1,10 @@
 // Checks claude.ai usage every 5 minutes with your normal signed-in Chrome session, keeps a small
-// history on this computer, and sets the toolbar badge. Nothing is sent anywhere except the request to claude.ai.
+// history on this computer, and draws the toolbar icon. Nothing is sent anywhere except the request to claude.ai.
+import { drawIcon } from "./lib/icon.js"
 import { HOUR, parseLimits, parseExtra, pickWeek, pickModels, pickSession, addSample, status } from "./lib/usage.js"
 
 const API = "https://claude.ai/api/organizations"
 const POLL_MINUTES = 5
-const COLORS = { 1: "#E3B65B", 2: "#EF6F5E", off: "#73726C" }
 
 function schedule() {
   chrome.alarms.create("poll", { periodInMinutes: POLL_MINUTES, delayInMinutes: 0.1 })
@@ -16,7 +16,7 @@ chrome.alarms.get("poll").then(a => { if (!a) schedule() })
 chrome.alarms.onAlarm.addListener(a => { if (a.name === "poll") poll() })
 chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   if (m && m.type === "refresh") { poll().then(reply, () => reply(null)); return true }
-  if (m && m.type === "settings") { updateBadge().then(reply, () => reply(null)); return true }
+  if (m && m.type === "settings") { updateIcon().then(reply, () => reply(null)); return true }
 })
 
 // {status, cf, json}; status 0 = no answer. cf = Cloudflare challenge, which is not a sign-out.
@@ -73,31 +73,38 @@ async function check() {
 
 async function save(update) {
   await chrome.storage.local.set(update)
-  await updateBadge()
+  await updateIcon()
   return update.latest
 }
 
-// Badge: empty when all is fine; the percent in yellow or red when a bar needs attention; "?" when signed out.
-async function updateBadge() {
+// Toolbar icon: no number. The ring shows this week's percent (yellow or red when the week needs attention);
+// a small dot appears when a model or the 5-hour session needs attention. Gray ring when signed out.
+async function setIcon(state) {
+  const imageData = {}
+  for (const size of [16, 32]) {
+    const ctx = new OffscreenCanvas(size, size).getContext("2d")
+    drawIcon(ctx, size, state)
+    imageData[size] = ctx.getImageData(0, 0, size, size)
+  }
+  await chrome.action.setIcon({ imageData })
+  await chrome.action.setBadgeText({ text: "" }) // clears the number older versions showed
+}
+
+async function updateIcon() {
   const { latest, settings, notified } = await chrome.storage.local.get(["latest", "settings", "notified"])
   const warnAt = (settings && settings.warnAt) || 80
   const notifyOn = !settings || settings.notify !== false
-  if (!latest || latest.signedOut || !latest.rows) {
-    await chrome.action.setBadgeText({ text: latest && latest.signedOut ? "?" : "" })
-    await chrome.action.setBadgeBackgroundColor({ color: COLORS.off })
-    return
-  }
+  if (!latest || latest.signedOut || !latest.rows) return setIcon({})
   const now = Date.now()
-  const rows = [pickWeek(latest.rows), ...pickModels(latest.rows), pickSession(latest.rows)].filter(Boolean)
+  const week = pickWeek(latest.rows)
+  const rows = [week, ...pickModels(latest.rows), pickSession(latest.rows)].filter(Boolean)
   const checked = rows.map(row => ({ row, st: status(row, now, warnAt) }))
-  const worst = checked.reduce((a, b) => (b.st.level > a.st.level || (b.st.level === a.st.level && b.row.pct > a.row.pct) ? b : a), checked[0])
-  if (!worst || worst.st.level === 0) {
-    await chrome.action.setBadgeText({ text: "" })
-  } else {
-    await chrome.action.setBadgeText({ text: String(Math.round(worst.row.pct)) })
-    await chrome.action.setBadgeBackgroundColor({ color: COLORS[worst.st.level] })
-    if (chrome.action.setBadgeTextColor) await chrome.action.setBadgeTextColor({ color: "#141413" })
-  }
+  const others = checked.filter(c => c.row !== week)
+  await setIcon({
+    pct: week ? week.pct : null,
+    ringLevel: week ? status(week, now, warnAt).level : 0,
+    dotLevel: Math.max(0, ...others.map(c => c.st.level)),
+  })
 
   // One notification per bar per reset period, when its warning first turns on.
   // seen[key] = {at: reset time, level}. Same period = a reset within an hour of the stored one, in case
@@ -113,8 +120,8 @@ async function updateBadge() {
     changed = true
     if (notifyOn) {
       chrome.notifications.create(`usage-${row.key}-${row.resetsAt}-${st.level}`, {
-        type: "basic", iconUrl: "icons/128.png", title: `Claude usage: ${row.label}`,
-        message: `${Math.round(row.pct)}% used. ${st.msg}.`, priority: 0,
+        type: "basic", iconUrl: "icons/128.png", title: `${row.label} · ${Math.round(row.pct)}% used`,
+        message: st.msg, priority: 0,
       })
     }
   }

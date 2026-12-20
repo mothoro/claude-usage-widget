@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Toolbar icon preview (dev only)</title>
+<style>
+body { margin: 0; font: 12px system-ui; display: flex; flex-direction: column; }
+.bar { display: flex; gap: 22px; align-items: center; padding: 14px 18px; }
+.bar.light { background: #F1EEE6; color: #444; } .bar.dark { background: #2B2A28; color: #bbb; }
+figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+canvas { width: 16px; height: 16px; }
+canvas.big { width: 32px; height: 32px; }
+</style></head>
+<body>
+<script type="module">
+// Draws the toolbar icon states at Chrome's 16px size (32px backing for 2x screens).
+import { drawIcon } from "../lib/icon.js"
+const states = [["31%", { pct: 31 }], ["73%", { pct: 73 }], ["73%, Fable low", { pct: 73, dotLevel: 2 }],
+  ["85%, heads up", { pct: 85, ringLevel: 1 }], ["100%", { pct: 100, ringLevel: 2 }], ["Signed out", {}]]
+for (const theme of ["light", "dark"]) {
+  const bar = document.createElement("div"); bar.className = "bar " + theme
+  for (const [label, st] of states) {
+    const fig = document.createElement("figure")
+    const c = document.createElement("canvas"); c.width = c.height = 32; c.className = new URLSearchParams(location.search).get("big") ? "big" : ""
+    drawIcon(c.getContext("2d"), 32, st)
+    const cap = document.createElement("figcaption"); cap.textContent = label
+    fig.append(c, cap); bar.append(fig)
+  }
+  document.body.append(bar)
+}
+document.body.dataset.ready = "1"
+</script>
+</body></html>

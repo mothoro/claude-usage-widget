@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Claude Usage",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Your claude.ai plan usage at a glance: this week, per-model limits, run-out warnings and when you work hardest.",
   "permissions": ["storage", "alarms", "notifications"],
   "host_permissions": ["https://claude.ai/api/*"],
