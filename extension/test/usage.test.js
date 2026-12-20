@@ -73,6 +73,21 @@ test("warning levels", () => {
   assert.equal(forecast({ ...base, resetsAt: null }, WED_1030PM).runsOutAt, null)
 })
 
+test("no false alarm early in the week or a session", () => {
+  const start = RESET - WEEK // Mon 1 AM
+  const week = { label: "Week", pct: 10, resetsAt: RESET, periodMs: WEEK }
+  assert.equal(status(week, start + 16 * HOUR).level, 0) // 10% by Mon 5 PM: too early to judge
+  assert.equal(status({ ...week, pct: 20 }, start + 30 * HOUR).level, 1) // 20% by Tue 7 AM projects 112%: a real warning
+  const session = { label: "5-hour session", pct: 12, resetsAt: start + 5 * HOUR, periodMs: 5 * HOUR }
+  assert.equal(status(session, start + 31 * 60e3).level, 0)
+  // Just over 100% projected is not a warning; well over is.
+  assert.equal(status({ ...week, pct: 15 }, start + DAY).level, 0) // projects 105%
+  assert.equal(status({ ...week, pct: 40 }, start + 2 * DAY).level, 1) // projects 140%
+  // Past the reset with stale numbers: no warning.
+  assert.equal(status({ ...week, pct: 95 }, RESET + HOUR).msg, "Reset · getting new numbers")
+  assert.equal(status({ ...week, pct: 99.6 }, start + 2 * DAY).msg, "Almost out · under 1% left")
+})
+
 test("formatting", () => {
   assert.equal(fmtReset(RESET), "Mon 1:00 AM")
   assert.equal(fmtIn(RESET, WED_1030PM), "4d 2h")

@@ -1,6 +1,6 @@
 // Checks claude.ai usage every 5 minutes with your normal signed-in Chrome session, keeps a small
 // history on this computer, and sets the toolbar badge. Nothing is sent anywhere except the request to claude.ai.
-import { parseLimits, parseExtra, pickWeek, pickModels, pickSession, addSample, status } from "./lib/usage.js"
+import { HOUR, parseLimits, parseExtra, pickWeek, pickModels, pickSession, addSample, status } from "./lib/usage.js"
 
 const API = "https://claude.ai/api/organizations"
 const POLL_MINUTES = 5
@@ -11,6 +11,8 @@ function schedule() {
 }
 chrome.runtime.onInstalled.addListener(schedule)
 chrome.runtime.onStartup.addListener(schedule)
+// Also after the extension is turned off and on again, when neither event fires.
+chrome.alarms.get("poll").then(a => { if (!a) schedule() })
 chrome.alarms.onAlarm.addListener(a => { if (a.name === "poll") poll() })
 chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   if (m && m.type === "refresh") { poll().then(reply, () => reply(null)); return true }
@@ -20,7 +22,8 @@ chrome.runtime.onMessage.addListener((m, _sender, reply) => {
 // {status, cf, json}; status 0 = no answer. cf = Cloudflare challenge, which is not a sign-out.
 async function getJson(url) {
   try {
-    const r = await fetch(url, { credentials: "include", headers: { Accept: "application/json" }, cache: "no-store" })
+    const r = await fetch(url, { credentials: "include", headers: { Accept: "application/json" }, cache: "no-store",
+      signal: AbortSignal.timeout(15000) })
     let json = null
     try { json = await r.json() } catch (e) {}
     return { status: r.status, cf: r.headers.has("cf-mitigated"), json }
@@ -97,14 +100,16 @@ async function updateBadge() {
   }
 
   // One notification per bar per reset period, when its warning first turns on.
+  // The period is keyed by its reset rounded to the hour, in case resets_at moves by seconds between checks.
   const seen = { ...(notified || {}) }
   let changed = false
   for (const { row, st } of checked) {
-    if (st.level === 0 || !row.resetsAt || seen[row.key] === row.resetsAt) continue
-    seen[row.key] = row.resetsAt
+    const period = row.resetsAt ? Math.round(row.resetsAt / HOUR) : null
+    if (st.level === 0 || !period || seen[row.key] === period) continue
+    seen[row.key] = period
     changed = true
     if (notifyOn) {
-      chrome.notifications.create(`usage-${row.key}-${row.resetsAt}`, {
+      chrome.notifications.create(`usage-${row.key}-${period}`, {
         type: "basic", iconUrl: "icons/128.png", title: `Claude usage: ${row.label}`,
         message: `${Math.round(row.pct)}% used. ${st.msg}.`, priority: 0,
       })

@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Your claude.ai plan usage at a glance: this week, per-model limits, run-out warnings and when you work hardest.",
   "permissions": ["storage", "alarms", "notifications"],
-  "host_permissions": ["https://claude.ai/*"],
+  "host_permissions": ["https://claude.ai/api/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "action": {
     "default_title": "Claude usage",

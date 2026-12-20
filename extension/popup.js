@@ -110,9 +110,11 @@ function mainView(now) {
   if (now - latest.ts > 20 * 60e3 || latest.error) {
     out.push(h("div", { class: "stale" }, `${latest.error ? "Can't reach claude.ai · " : ""}Last updated ${fmtAgo(latest.ts, now)}`))
   }
+  // The 5-hour session sits in details unless it needs attention, to keep the popup short.
   const session = pickSession(rows)
+  const sessionHot = session && status(session, now, warnAt).level > 0
   const others = [...pickModels(rows).map(r => limitRow(r, now, warnAt, week, "var(--sky)")),
-    session && limitRow(session, now, warnAt, week, "var(--oat)")].filter(Boolean)
+    sessionHot && limitRow(session, now, warnAt, week, "var(--oat)")].filter(Boolean)
   if (others.length) out.push(h("section", { class: "card limits" }, others))
   out.push(activityCard(week, now))
   out.push(h("button", { class: "more", "aria-expanded": String(ui.open), "aria-controls": "details",
@@ -184,8 +186,8 @@ function detailsCard(week, session, now, warnAt) {
   const extra = latest.extra
   const f = week ? forecast(week, now) : null
   const notify = !settings || settings.notify !== false
-  const warnInput = h("input", { type: "number", min: 50, max: 99, step: 5, value: warnAt, id: "warn-at", "aria-label": "Warning level in percent",
-    onchange: e => { const v = Math.max(50, Math.min(99, Math.round(Number(e.target.value) || 80))); saveSettings({ warnAt: v }) } })
+  const warnInput = h("input", { type: "number", min: 50, max: 90, step: 5, value: warnAt, id: "warn-at", "aria-label": "Warning level in percent",
+    onchange: e => { const v = Math.max(50, Math.min(90, Math.round(Number(e.target.value) || 80))); saveSettings({ warnAt: v }) } })
   const notifyBox = h("input", { type: "checkbox", id: "notify", checked: notify, onchange: e => saveSettings({ notify: e.target.checked }) })
   return h("section", { class: "card details", id: "details" },
     h("div", { class: "row" }, h("span", {}, "Usage credits"), h("span", {}, extra ? `${Math.round(extra.pct)}% used` : "Off")),
@@ -242,6 +244,15 @@ function activityView(now) {
   return out
 }
 
+// Shaded busiest window; split in two when it wraps past midnight.
+function band(x, start, end, base) {
+  const rect = (a, b) => s("rect", { x: x(a).toFixed(1), y: 12, width: Math.max(4, x(b) - x(a)).toFixed(1), height: base - 12, rx: 8, fill: "#D97757", "fill-opacity": 0.1 })
+  const g = s("g", {})
+  if (end <= 24) g.append(rect(start, Math.min(23, end)))
+  else { g.append(rect(start, 23)); g.append(rect(0, end - 24)) }
+  return g
+}
+
 function waveChart(values, overlay, ma, now) {
   const W = 324, base = 160, L = 8, Rt = W - 8
   const max = Math.max(...values, ...(overlay || []), 1e-9)
@@ -255,14 +266,13 @@ function waveChart(values, overlay, ma, now) {
     s("defs", {}, s("linearGradient", { id: "wv", x1: 0, y1: 0, x2: 0, y2: 1 },
       s("stop", { offset: 0, "stop-color": "#D97757", "stop-opacity": 0.75 }),
       s("stop", { offset: 1, "stop-color": "#D97757", "stop-opacity": 0.03 }))),
-    ma && s("rect", { x: x(ma.start % 24).toFixed(1), y: 12, width: Math.max(4, Math.min(x(23), x(ma.start % 24 + 3)) - x(ma.start % 24)).toFixed(1),
-      height: base - 12, rx: 8, fill: "#D97757", "fill-opacity": 0.1 }),
+    ma && band(x, ma.start, ma.end, base),
     s("line", { x1: L, y1: base, x2: Rt, y2: base, stroke: "#3D3D3A" }),
     s("path", { d: `${line} L${x(23)},${base} L${x(0)},${base} Z`, fill: "url(#wv)" }),
     s("path", { d: line, fill: "none", stroke: "#EE9677", "stroke-width": 2.5, "stroke-linecap": "round" }),
     overlay && s("path", { d: wavePath(overlay, geo), fill: "none", stroke: "#FAF9F5", "stroke-width": 1.8, "stroke-dasharray": "4 4", "stroke-linecap": "round" }),
-    s("line", { x1: x(nowH).toFixed(1), y1: 16, x2: x(nowH).toFixed(1), y2: base, stroke: "#9C9A92", "stroke-dasharray": "2 3" }),
-    s("text", { x: Math.min(Rt, Math.max(L + 20, x(nowH))).toFixed(1), y: 11, "text-anchor": "middle", fill: "#9C9A92", "font-size": 10 }, "now"))
+    s("line", { x1: x(Math.min(23, nowH)).toFixed(1), y1: 16, x2: x(Math.min(23, nowH)).toFixed(1), y2: base, stroke: "#9C9A92", "stroke-dasharray": "2 3" }),
+    s("text", { x: Math.min(Rt - 10, Math.max(L + 20, x(nowH))).toFixed(1), y: 11, "text-anchor": "middle", fill: "#9C9A92", "font-size": 10 }, "now"))
   ;[[0, "12a", "start"], [6, "6a", "middle"], [12, "12p", "middle"], [18, "6p", "middle"], [23, "11p", "end"]]
     .forEach(([hr, t, anchor]) => svg.append(s("text", { x: x(hr).toFixed(1), y: 180, "text-anchor": anchor, fill: "#9C9A92", "font-size": 11 }, t)))
   return svg

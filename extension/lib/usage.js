@@ -76,27 +76,31 @@ export function planName(tier) {
 
 // ---- pace and warnings ----
 
-// Straight-line pace since the limit's period began. Null fields when it is too early to say.
+// Straight-line pace since the limit's period began. Null fields when it is too early to say:
+// the first day of a week (or 90 minutes of a session) is too short to judge, so no forecast then.
+// A run-out warning also needs the projection to clear 100% by a margin, so a busy morning does not cry wolf.
+export const RUN_OUT_MARGIN = 110
 export function forecast(row, now) {
   const none = { elapsed: null, projectedPct: null, runsOutAt: null, beforeReset: false }
-  if (!row || !row.resetsAt) return none
+  if (!row || !row.resetsAt || now >= row.resetsAt) return none
   const start = row.resetsAt - row.periodMs
   const elapsed = Math.max(0, Math.min(1, (now - start) / row.periodMs))
-  const minSpan = row.periodMs === WEEK ? 6 * HOUR : 30 * 60e3
+  const minSpan = row.periodMs === WEEK ? DAY : 90 * 60e3
   if (now - start < minSpan || row.pct <= 0) return { ...none, elapsed }
   const rate = row.pct / (now - start) // percent per ms
-  const left = Math.max(0, row.resetsAt - now)
+  const left = row.resetsAt - now
   const projectedPct = row.pct + rate * left
   const runsOutAt = row.pct >= 100 ? now : now + (100 - row.pct) / rate
-  return { elapsed, projectedPct, runsOutAt, beforeReset: runsOutAt < row.resetsAt }
+  return { elapsed, projectedPct, runsOutAt, beforeReset: runsOutAt < row.resetsAt && projectedPct >= RUN_OUT_MARGIN }
 }
 
 // level 0 = fine, 1 = heads up, 2 = nearly out. One short line for the popup.
 export function status(row, now, warnAt = 80) {
   const f = forecast(row, now)
   const pct = Math.round(row.pct)
+  if (row.resetsAt && now >= row.resetsAt) return { level: 0, msg: "Reset · getting new numbers", f }
   if (row.pct >= 100) return { level: 2, msg: row.resetsAt ? `Limit reached · back ${fmtWhen(row.resetsAt, now)}` : "Limit reached", f }
-  if (row.pct >= 90) return { level: 2, msg: `Almost out · ${100 - pct}% left`, f }
+  if (row.pct >= 90) return { level: 2, msg: row.pct > 99 ? "Almost out · under 1% left" : `Almost out · ${100 - pct}% left`, f }
   if (f.beforeReset) return { level: 1, msg: `Runs out ${fmtWhen(f.runsOutAt, now)} at this pace`, f }
   if (row.pct >= warnAt) return { level: 1, msg: `Past your ${warnAt}% warning`, f }
   if (f.projectedPct != null) return { level: 0, msg: `On pace · about ${Math.round(Math.min(100, f.projectedPct))}% by reset`, f }
