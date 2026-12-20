@@ -103,7 +103,8 @@ export function status(row, now, warnAt = 80) {
   if (row.pct >= 90) return { level: 2, msg: row.pct > 99 ? "Almost out · under 1% left" : `Almost out · ${100 - pct}% left`, f }
   if (f.beforeReset) return { level: 1, msg: `Runs out ${fmtWhen(f.runsOutAt, now)} at this pace`, f }
   if (row.pct >= warnAt) return { level: 1, msg: `Past your ${warnAt}% warning`, f }
-  if (f.projectedPct != null) return { level: 0, msg: `On pace · about ${Math.round(Math.min(100, f.projectedPct))}% by reset`, f }
+  if (f.projectedPct != null && f.projectedPct >= 95) return { level: 0, msg: "Cutting it close · near 100% by reset", f }
+  if (f.projectedPct != null) return { level: 0, msg: `On pace · about ${Math.round(f.projectedPct)}% by reset`, f }
   return { level: 0, msg: "On pace", f }
 }
 

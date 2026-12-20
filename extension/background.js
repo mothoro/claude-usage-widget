@@ -100,16 +100,19 @@ async function updateBadge() {
   }
 
   // One notification per bar per reset period, when its warning first turns on.
-  // The period is keyed by its reset rounded to the hour, in case resets_at moves by seconds between checks.
+  // seen[key] = {at: reset time, level}. Same period = a reset within an hour of the stored one, in case
+  // resets_at moves by seconds between checks. A second alert only when a bar goes from heads-up to nearly out.
   const seen = { ...(notified || {}) }
   let changed = false
   for (const { row, st } of checked) {
-    const period = row.resetsAt ? Math.round(row.resetsAt / HOUR) : null
-    if (st.level === 0 || !period || seen[row.key] === period) continue
-    seen[row.key] = period
+    if (st.level === 0 || !row.resetsAt) continue
+    const prev = seen[row.key]
+    const samePeriod = prev && typeof prev === "object" && Math.abs(prev.at - row.resetsAt) < HOUR
+    if (samePeriod && prev.level >= st.level) continue
+    seen[row.key] = { at: row.resetsAt, level: st.level }
     changed = true
     if (notifyOn) {
-      chrome.notifications.create(`usage-${row.key}-${period}`, {
+      chrome.notifications.create(`usage-${row.key}-${row.resetsAt}-${st.level}`, {
         type: "basic", iconUrl: "icons/128.png", title: `Claude usage: ${row.label}`,
         message: `${Math.round(row.pct)}% used. ${st.msg}.`, priority: 0,
       })

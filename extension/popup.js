@@ -74,6 +74,7 @@ document.addEventListener("keydown", e => {
 
 function render() {
   const now = Date.now()
+  app.classList.remove("compact")
   app.replaceChildren(...(ui.view === "activity" ? activityView(now) : mainView(now)))
 }
 
@@ -116,6 +117,7 @@ function mainView(now) {
   const others = [...pickModels(rows).map(r => limitRow(r, now, warnAt, week, "var(--sky)")),
     sessionHot && limitRow(session, now, warnAt, week, "var(--oat)")].filter(Boolean)
   if (others.length) out.push(h("section", { class: "card limits" }, others))
+  app.classList.toggle("compact", others.length >= 2) // several bars: smaller ring, one-line bars, so it fits in 600px
   out.push(activityCard(week, now))
   out.push(h("button", { class: "more", "aria-expanded": String(ui.open), "aria-controls": "details",
     onclick: () => { ui.open = !ui.open; render() } }, ui.open ? "Fewer details" : "More details", icon(ICON.chevronDown, 14)))
@@ -156,7 +158,7 @@ function limitRow(row, now, warnAt, week, dot) {
   const ownReset = row.resetsAt && (!week || Math.abs(row.resetsAt - (week.resetsAt || 0)) > 30 * 60e3)
   const when = row.periodMs < DAY ? `resets in ${fmtIn(row.resetsAt, now)}` : `resets ${fmtReset(row.resetsAt)}`
   const msg = st.level === 0 && ownReset ? `${st.msg} · ${when}` : st.msg
-  return h("div", { class: "limit" },
+  return h("div", { class: `limit l${st.level}` },
     h("div", { class: "limit-top" },
       h("div", { class: "limit-name" }, h("span", { class: "dot", style: `background:${dot}` }), row.label),
       h("div", { class: "limit-pct" }, `${Math.round(row.pct)}%`)),

@@ -15,11 +15,12 @@ const q = new URLSearchParams(location.search)
 const now = Date.now()
 const reset = now + 4 * DAY + 2 * HOUR
 const iso = t => new Date(t).toISOString()
-const pcts = { calm: [18, 25, null], hot: [31, 63, null], limit: [82, 97, 40], out: [100, 100, null] }[q.get("scenario") || "hot"]
+const pcts = { calm: [18, 25, null], hot: [31, 63, null], limit: [82, 97, 40], worst: [82, 97, 95], out: [100, 100, null] }[q.get("scenario") || "hot"]
 const limits = [
   { kind: "weekly_all", percent: pcts[0], resets_at: iso(reset) },
   { kind: "weekly_scoped", percent: pcts[1], resets_at: iso(reset), scope: { model: { display_name: "Fable" } } },
 ]
+if (q.get("scenario") === "worst") limits.splice(2, 0, { kind: "weekly_scoped", percent: 88, resets_at: iso(reset), scope: { model: { display_name: "Opus" } } })
 if (pcts[2] != null) limits.push({ kind: "session_5h", percent: pcts[2], resets_at: iso(now + 2 * HOUR), is_active: true })
 let samples = []
 const start = q.get("fresh") ? now - 20 * 60e3 : reset - WEEK - 20 * DAY
