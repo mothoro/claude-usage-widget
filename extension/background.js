@@ -1,0 +1,119 @@
+// Checks claude.ai usage every 5 minutes with your normal signed-in Chrome session, keeps a small
+// history on this computer, and sets the toolbar badge. Nothing is sent anywhere except the request to claude.ai.
+import { parseLimits, parseExtra, pickWeek, pickModels, pickSession, addSample, status } from "./lib/usage.js"
+
+const API = "https://claude.ai/api/organizations"
+const POLL_MINUTES = 5
+const COLORS = { 1: "#E3B65B", 2: "#EF6F5E", off: "#73726C" }
+
+function schedule() {
+  chrome.alarms.create("poll", { periodInMinutes: POLL_MINUTES, delayInMinutes: 0.1 })
+}
+chrome.runtime.onInstalled.addListener(schedule)
+chrome.runtime.onStartup.addListener(schedule)
+chrome.alarms.onAlarm.addListener(a => { if (a.name === "poll") poll() })
+chrome.runtime.onMessage.addListener((m, _sender, reply) => {
+  if (m && m.type === "refresh") { poll().then(reply, () => reply(null)); return true }
+  if (m && m.type === "settings") { updateBadge().then(reply, () => reply(null)); return true }
+})
+
+// {status, cf, json}; status 0 = no answer. cf = Cloudflare challenge, which is not a sign-out.
+async function getJson(url) {
+  try {
+    const r = await fetch(url, { credentials: "include", headers: { Accept: "application/json" }, cache: "no-store" })
+    let json = null
+    try { json = await r.json() } catch (e) {}
+    return { status: r.status, cf: r.headers.has("cf-mitigated"), json }
+  } catch (e) {
+    return { status: 0, cf: false, json: null }
+  }
+}
+const signedOut = r => (r.status === 401 || r.status === 403) && !r.cf
+
+let running = null
+function poll() {
+  if (!running) running = check().finally(() => { running = null })
+  return running
+}
+
+async function check() {
+  const now = Date.now()
+  const s = await chrome.storage.local.get(["org", "latest", "samples"])
+  let org = s.org || null
+  const latest = s.latest || null
+
+  if (!org) {
+    const r = await getJson(API)
+    if (signedOut(r)) return save({ latest: { ...(latest || {}), signedOut: true, checkedAt: now } })
+    const orgs = Array.isArray(r.json) ? r.json : []
+    const o = orgs.find(x => (x.capabilities || []).includes("chat"))
+    if (!o) return save({ latest: { ...(latest || {}), error: r.status || "offline", checkedAt: now } })
+    org = { uuid: o.uuid, tier: o.rate_limit_tier || null }
+    await chrome.storage.local.set({ org })
+  }
+
+  const r = await getJson(`${API}/${org.uuid}/usage`)
+  if (signedOut(r)) {
+    await chrome.storage.local.remove("org") // look the org up again after sign-in
+    return save({ latest: { ...(latest || {}), signedOut: true, checkedAt: now } })
+  }
+  if (r.status === 404) await chrome.storage.local.remove("org")
+  const rows = r.status === 200 ? parseLimits(r.json) : []
+  if (!rows.length) return save({ latest: { ...(latest || {}), error: r.status || "offline", checkedAt: now } })
+
+  const fresh = { rows, extra: parseExtra(r.json), ts: now, checkedAt: now, signedOut: false, error: null }
+  const week = pickWeek(rows)
+  const update = { latest: fresh }
+  if (week) update.samples = addSample(s.samples, now, week.pct, week.resetsAt)
+  return save(update)
+}
+
+async function save(update) {
+  await chrome.storage.local.set(update)
+  await updateBadge()
+  return update.latest
+}
+
+// Badge: empty when all is fine; the percent in yellow or red when a bar needs attention; "?" when signed out.
+async function updateBadge() {
+  const { latest, settings, notified } = await chrome.storage.local.get(["latest", "settings", "notified"])
+  const warnAt = (settings && settings.warnAt) || 80
+  const notifyOn = !settings || settings.notify !== false
+  if (!latest || latest.signedOut || !latest.rows) {
+    await chrome.action.setBadgeText({ text: latest && latest.signedOut ? "?" : "" })
+    await chrome.action.setBadgeBackgroundColor({ color: COLORS.off })
+    return
+  }
+  const now = Date.now()
+  const rows = [pickWeek(latest.rows), ...pickModels(latest.rows), pickSession(latest.rows)].filter(Boolean)
+  const checked = rows.map(row => ({ row, st: status(row, now, warnAt) }))
+  const worst = checked.reduce((a, b) => (b.st.level > a.st.level || (b.st.level === a.st.level && b.row.pct > a.row.pct) ? b : a), checked[0])
+  if (!worst || worst.st.level === 0) {
+    await chrome.action.setBadgeText({ text: "" })
+  } else {
+    await chrome.action.setBadgeText({ text: String(Math.round(worst.row.pct)) })
+    await chrome.action.setBadgeBackgroundColor({ color: COLORS[worst.st.level] })
+    if (chrome.action.setBadgeTextColor) await chrome.action.setBadgeTextColor({ color: "#141413" })
+  }
+
+  // One notification per bar per reset period, when its warning first turns on.
+  const seen = { ...(notified || {}) }
+  let changed = false
+  for (const { row, st } of checked) {
+    if (st.level === 0 || !row.resetsAt || seen[row.key] === row.resetsAt) continue
+    seen[row.key] = row.resetsAt
+    changed = true
+    if (notifyOn) {
+      chrome.notifications.create(`usage-${row.key}-${row.resetsAt}`, {
+        type: "basic", iconUrl: "icons/128.png", title: `Claude usage: ${row.label}`,
+        message: `${Math.round(row.pct)}% used. ${st.msg}.`, priority: 0,
+      })
+    }
+  }
+  if (changed) await chrome.storage.local.set({ notified: seen })
+}
+
+chrome.notifications.onClicked.addListener(id => {
+  chrome.tabs.create({ url: "https://claude.ai/settings/usage" })
+  chrome.notifications.clear(id)
+})

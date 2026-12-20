@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Popup preview (dev only)</title>
+<link rel="stylesheet" href="../popup.css">
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+// Dev preview: serve the extension folder over http and open test/preview.html?scenario=hot&view=activity.
+// Fakes chrome.* with sample data so the popup can be looked at outside Chrome's extension pages.
+import { parseLimits, addSample, HOUR, DAY, WEEK } from "../lib/usage.js"
+const q = new URLSearchParams(location.search)
+const now = Date.now()
+const reset = now + 4 * DAY + 2 * HOUR
+const iso = t => new Date(t).toISOString()
+const pcts = { calm: [18, 25, null], hot: [31, 63, null], limit: [82, 97, 40], out: [100, 100, null] }[q.get("scenario") || "hot"]
+const limits = [
+  { kind: "weekly_all", percent: pcts[0], resets_at: iso(reset) },
+  { kind: "weekly_scoped", percent: pcts[1], resets_at: iso(reset), scope: { model: { display_name: "Fable" } } },
+]
+if (pcts[2] != null) limits.push({ kind: "session_5h", percent: pcts[2], resets_at: iso(now + 2 * HOUR), is_active: true })
+let samples = []
+const start = q.get("fresh") ? now - 20 * 60e3 : reset - WEEK - 20 * DAY
+let pct = 0, lastReset = 0
+for (let t = start; t < now; t += 5 * 60e3) {
+  const r = reset - Math.floor((reset - t) / WEEK) * WEEK
+  if (r !== lastReset) { pct = 0; lastReset = r }
+  const h = new Date(t).getHours(), dow = new Date(t).getDay()
+  const k = dow === 0 || dow === 6 ? 0.2 : dow === 2 ? 1.3 : 1
+  pct += (h >= 14 && h < 18 ? 0.09 : h >= 9 && h < 12 ? 0.05 : h >= 20 && h < 23 ? 0.04 : 0) * k
+  samples = addSample(samples, t, Math.min(100, pct), r)
+}
+const store = {
+  latest: q.get("signedout") ? { signedOut: true } : { rows: parseLimits({ limits, extra_usage: { is_enabled: false } }), extra: null, ts: now - 2 * 60e3, signedOut: false },
+  samples, settings: { warnAt: 80 }, org: { uuid: "x", tier: "default_claude_ultra" },
+}
+globalThis.chrome = {
+  storage: { local: { get: async () => store, set: async o => Object.assign(store, o) }, onChanged: { addListener() {} } },
+  runtime: { sendMessage: async () => null },
+}
+await import("../popup.js")
+await new Promise(r => setTimeout(r, 50))
+if (q.get("view") === "activity") document.querySelector(".activity").click()
+if (q.get("details")) document.querySelector(".more").click()
+if (q.get("day")) document.querySelectorAll(".day")[Number(q.get("day"))].click()
+document.body.dataset.ready = "1"
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "TZ=America/Los_Angeles node --test test/usage.test.js" }
+}
