@@ -28,6 +28,8 @@ function setAttrs(el, attrs) {
     if (k === "class") el.setAttribute("class", v)
     else if (k === "style") el.style.cssText = v
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v)
+    // Theme colors: SVG paint attributes can't read CSS variables, but inline style can.
+    else if (typeof v === "string" && v.startsWith("var(") && ["fill", "stroke", "stop-color"].includes(k)) el.style.setProperty(k, v)
     else el.setAttribute(k, v === true ? "" : v)
   }
 }
@@ -40,9 +42,9 @@ const ICON = {
   chevronRight: "m9 6 6 6-6 6",
   back: "m15 6-6 6 6 6",
 }
-const LEVEL_COLOR = ["var(--clay)", "var(--warn)", "var(--bad)"]
-const BAR_COLOR = ["var(--sky)", "var(--warn)", "var(--bad)"]
-const HEAT = ["#3D3D3A", "#6B3A2B", "#A85A40", "#D97757", "#EE9677"]
+const LEVEL_COLOR = ["var(--clay)", "var(--warn-fill)", "var(--bad-fill)"]
+const BAR_COLOR = ["var(--sky)", "var(--warn-fill)", "var(--bad-fill)"]
+const HEAT = [0, 1, 2, 3, 4].map(i => `var(--heat${i})`)
 const heat = f => HEAT[f < 0.08 ? 0 : f < 0.3 ? 1 : f < 0.55 ? 2 : f < 0.8 ? 3 : 4]
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
@@ -82,8 +84,8 @@ function header() {
   return h("div", { class: "head" },
     h("div", { class: "brand" },
       s("svg", { width: 20, height: 20, viewBox: "0 0 20 20", "aria-hidden": "true" },
-        s("circle", { cx: 10, cy: 10, r: 7, fill: "none", stroke: "#3D3D3A", "stroke-width": 3 }),
-        s("circle", { cx: 10, cy: 10, r: 7, fill: "none", stroke: "#D97757", "stroke-width": 3, "stroke-linecap": "round",
+        s("circle", { cx: 10, cy: 10, r: 7, fill: "none", stroke: "var(--track)", "stroke-width": 3 }),
+        s("circle", { cx: 10, cy: 10, r: 7, fill: "none", stroke: "var(--clay)", "stroke-width": 3, "stroke-linecap": "round",
           "stroke-dasharray": "28 44", transform: "rotate(-90 10 10)" })),
       h("span", { class: "title" }, "Claude usage"),
       plan && h("span", { class: "pill" }, plan)),
@@ -137,19 +139,20 @@ function heroCard(week, now, warnAt) {
   const st = status(week, now, warnAt)
   const R = 60, M = 72, C = 2 * Math.PI * R
   const ring = s("svg", { width: 144, height: 144, viewBox: "0 0 144 144", role: "img", "aria-label": `This week ${Math.round(week.pct)} percent used` },
-    s("circle", { cx: M, cy: M, r: R, fill: "none", stroke: "#30302E", "stroke-width": 14 }),
+    s("circle", { cx: M, cy: M, r: R, fill: "none", stroke: "var(--ring-track)", "stroke-width": 14 }),
     week.pct > 0 && s("circle", { cx: M, cy: M, r: R, fill: "none", stroke: LEVEL_COLOR[st.level], "stroke-width": 14,
       "stroke-linecap": "round", "stroke-dasharray": `${(Math.min(100, week.pct) / 100) * C} ${C}`, transform: `rotate(-90 ${M} ${M})` }))
   if (st.f.elapsed != null) {
     const a = st.f.elapsed * 2 * Math.PI - Math.PI / 2
-    const pace = s("circle", { cx: (M + Math.cos(a) * R).toFixed(1), cy: (M + Math.sin(a) * R).toFixed(1), r: 4, fill: "#FAF9F5" })
+    const pace = s("circle", { cx: (M + Math.cos(a) * R).toFixed(1), cy: (M + Math.sin(a) * R).toFixed(1), r: 4, fill: "var(--text)" })
     pace.append(s("title", {}, "Even pace"))
     ring.append(pace)
   }
   return h("section", { class: "card hero" },
     h("div", { class: "card-top" },
       h("span", { class: "card-title" }, "This week"),
-      week.resetsAt && h("span", { class: "card-side" }, "Resets ", h("b", {}, fmtReset(week.resetsAt)), ` · ${fmtIn(week.resetsAt, now)}`)),
+      week.resetsAt && h("span", { class: "card-side resets" },
+        h("span", {}, "Resets"), h("b", {}, fmtReset(week.resetsAt)), h("span", { class: "sep", "aria-hidden": "true" }, "·"), h("span", {}, `in ${fmtIn(week.resetsAt, now)}`))),
     h("div", { class: "hero-body" },
       h("div", { class: "ring" }, ring,
         h("div", { class: "ring-num" },
@@ -256,7 +259,7 @@ function activityView(now) {
         return h("button", { class: "day", disabled: d.future, "aria-pressed": String(ui.day === i),
           "aria-label": `${DAY_NAMES[new Date(d.date).getDay()]}${d.future ? ", not yet" : ""}`,
           onclick: () => { ui.day = ui.day === i ? -1 : i; render() } },
-          h("i", { style: `width:${size}px;height:${size}px;background:${d.future || !d.total ? "#3D3D3A" : heat(Math.max(0.3, f))}` }),
+          h("i", { style: `width:${size}px;height:${size}px;background:${d.future || !d.total ? "var(--track)" : heat(Math.max(0.3, f))}` }),
           DAY_NAMES[new Date(d.date).getDay()][0])
       }))))
   }
@@ -266,7 +269,7 @@ function activityView(now) {
 
 // Shaded busiest window; split in two when it wraps past midnight.
 function band(x, start, end, base) {
-  const rect = (a, b) => s("rect", { x: x(a).toFixed(1), y: 12, width: Math.max(4, x(b) - x(a)).toFixed(1), height: base - 12, rx: 8, fill: "#D97757", "fill-opacity": 0.1 })
+  const rect = (a, b) => s("rect", { x: x(a).toFixed(1), y: 12, width: Math.max(4, x(b) - x(a)).toFixed(1), height: base - 12, rx: 8, fill: "var(--clay)", "fill-opacity": 0.1 })
   const g = s("g", {})
   if (end <= 24) g.append(rect(start, Math.min(23, end)))
   else { g.append(rect(start, 23)); g.append(rect(0, end - 24)) }
@@ -284,17 +287,17 @@ function waveChart(values, overlay, ma, now) {
   const svg = s("svg", { width: W, height: 190, viewBox: `0 0 ${W} 190`, role: "img",
     "aria-label": ma ? `Average usage by hour of day, busiest ${ma.label}` : "Average usage by hour of day" },
     s("defs", {}, s("linearGradient", { id: "wv", x1: 0, y1: 0, x2: 0, y2: 1 },
-      s("stop", { offset: 0, "stop-color": "#D97757", "stop-opacity": 0.75 }),
-      s("stop", { offset: 1, "stop-color": "#D97757", "stop-opacity": 0.03 }))),
+      s("stop", { offset: 0, "stop-color": "var(--clay)", "stop-opacity": 0.75 }),
+      s("stop", { offset: 1, "stop-color": "var(--clay)", "stop-opacity": 0.03 }))),
     ma && band(x, ma.start, ma.end, base),
-    s("line", { x1: L, y1: base, x2: Rt, y2: base, stroke: "#3D3D3A" }),
+    s("line", { x1: L, y1: base, x2: Rt, y2: base, stroke: "var(--track)" }),
     s("path", { d: `${line} L${x(23)},${base} L${x(0)},${base} Z`, fill: "url(#wv)" }),
-    s("path", { d: line, fill: "none", stroke: "#EE9677", "stroke-width": 2.5, "stroke-linecap": "round" }),
-    overlay && s("path", { d: wavePath(overlay, geo), fill: "none", stroke: "#FAF9F5", "stroke-width": 1.8, "stroke-dasharray": "4 4", "stroke-linecap": "round" }),
-    s("line", { x1: x(Math.min(23, nowH)).toFixed(1), y1: 16, x2: x(Math.min(23, nowH)).toFixed(1), y2: base, stroke: "#9C9A92", "stroke-dasharray": "2 3" }),
-    s("text", { x: Math.min(Rt - 10, Math.max(L + 20, x(nowH))).toFixed(1), y: 11, "text-anchor": "middle", fill: "#9C9A92", "font-size": 10 }, "now"))
+    s("path", { d: line, fill: "none", stroke: "var(--wave)", "stroke-width": 2.5, "stroke-linecap": "round" }),
+    overlay && s("path", { d: wavePath(overlay, geo), fill: "none", stroke: "var(--text)", "stroke-width": 1.8, "stroke-dasharray": "4 4", "stroke-linecap": "round" }),
+    s("line", { x1: x(Math.min(23, nowH)).toFixed(1), y1: 16, x2: x(Math.min(23, nowH)).toFixed(1), y2: base, stroke: "var(--muted)", "stroke-dasharray": "2 3" }),
+    s("text", { x: Math.min(Rt - 10, Math.max(L + 20, x(nowH))).toFixed(1), y: 11, "text-anchor": "middle", fill: "var(--muted)", "font-size": 10 }, "now"))
   ;[[0, "12a", "start"], [6, "6a", "middle"], [12, "12p", "middle"], [18, "6p", "middle"], [23, "11p", "end"]]
-    .forEach(([hr, t, anchor]) => svg.append(s("text", { x: x(hr).toFixed(1), y: 180, "text-anchor": anchor, fill: "#9C9A92", "font-size": 11 }, t)))
+    .forEach(([hr, t, anchor]) => svg.append(s("text", { x: x(hr).toFixed(1), y: 180, "text-anchor": anchor, fill: "var(--muted)", "font-size": 11 }, t)))
   return svg
 }
 
