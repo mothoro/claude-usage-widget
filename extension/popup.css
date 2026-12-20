@@ -99,16 +99,18 @@ a:hover { color: var(--text); }
 svg text { font-family: var(--sans); }
 
 /* Compact: two or more bars. Smaller ring, tighter bars, a bar's message only when it warns. */
-.compact .ring, .compact .ring > svg { width: 116px; height: 116px; }
-.compact .big { font-size: 34px; }
 .compact .hero { gap: 6px; padding: 12px 16px; }
 .compact .limits { gap: 10px; padding: 12px 16px; }
 .compact .limit { gap: 6px; }
 .compact .limit + .limit { padding-top: 10px; }
 .compact .limit-pct { font-size: 16px; }
-.compact .limit.l0 .limit-msg { display: none; }
+.compact .limit.l0:not(.close) .limit-msg { display: none; }
 .compact { gap: 8px; }
 .compact .ring, .compact .ring > svg { width: 104px; height: 104px; }
 .compact .big { font-size: 30px; }
 .compact .cap { margin-top: 3px; }
-.compact .spark { display: none; }
+.tight .spark { display: none; }
+.compact .head { min-height: 36px; }
+.compact .icon-btn { width: 36px; height: 36px; }
+.compact .more { min-height: 28px; }
+main.compact { padding: 8px 16px 8px; }

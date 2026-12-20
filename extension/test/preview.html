@@ -47,6 +47,7 @@ if (q.get("view") === "activity") document.querySelector(".activity").click()
 if (q.get("details")) document.querySelector(".more").click()
 if (q.get("day")) document.querySelectorAll(".day")[Number(q.get("day"))].click()
 document.body.dataset.ready = "1"
+document.body.dataset.h = String(document.getElementById("app").offsetHeight)
 </script>
 </body>
 </html>
